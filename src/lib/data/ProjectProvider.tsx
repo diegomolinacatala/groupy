@@ -16,10 +16,16 @@ import type {
   Project,
   ProjectBlock,
   ProjectModule,
+  ProjectResource,
+  ResourceKind,
   TaskDocType,
   TeamMember,
 } from "./types";
-import { clampImportance, IMPORTANCE_DEFAULT } from "./types";
+import {
+  clampImportance,
+  IMPORTANCE_DEFAULT,
+  RESOURCE_KIND_META,
+} from "./types";
 import { projectReducer } from "./reducer";
 import {
   loadLocalIdentity,
@@ -43,6 +49,7 @@ const PLACEHOLDER: Project = {
   dueDate: null,
   status: "active",
   blocks: [],
+  resources: [],
   members: [],
   modules: [],
   updatedAt: "",
@@ -82,6 +89,8 @@ export interface ProjectMirror {
   deleteModule: (id: string) => void;
   upsertBlock: (block: ProjectBlock) => void;
   deleteBlock: (id: string) => void;
+  upsertResource: (resource: ProjectResource) => void;
+  deleteResource: (id: string) => void;
   addMember: (member: TeamMember) => void;
   updateMember: (member: TeamMember) => void;
   deleteMember: (
@@ -140,6 +149,15 @@ interface ProjectApi {
   /** Refused while it is the last block; its tasks move to the first one. */
   deleteBlock: (id: string) => void;
   reorderBlocks: (orderedIds: string[]) => void;
+  /** Declares a shared tool (Word / PowerPoint / GitHub repo). */
+  addResource: (input: { kind: ResourceKind; name?: string }) => string;
+  updateResource: (id: string, patch: Partial<ProjectResource>) => void;
+  /** Refused for locked (plantilla) resources; unlinks tasks + entregas. */
+  deleteResource: (id: string) => void;
+  /** Links a task to a resource (null unlinks). */
+  setModuleResource: (moduleId: string, resourceId: string | null) => void;
+  /** Toggles a resource in a block's entrega box. */
+  toggleDeliverable: (blockId: string, resourceId: string) => void;
   addChecklistItem: (moduleId: string, text: string) => void;
   updateChecklistItem: (
     moduleId: string,
@@ -214,6 +232,14 @@ function broadcastMirror(mirror: ProjectMirror, room: LiveRoom): ProjectMirror {
     deleteBlock: (id) => {
       room.sendEdit({ type: "APPLY_REMOTE_TASKROW_DELETE", id });
       mirror.deleteBlock(id);
+    },
+    upsertResource: (resource) => {
+      room.sendEdit({ type: "APPLY_REMOTE_RESOURCE", resource });
+      mirror.upsertResource(resource);
+    },
+    deleteResource: (id) => {
+      room.sendEdit({ type: "APPLY_REMOTE_TASKROW_DELETE", id });
+      mirror.deleteResource(id);
     },
     addMember: (member) => {
       room.sendEdit({ type: "APPLY_REMOTE_MEMBER", member });
@@ -359,6 +385,8 @@ export function ProjectProvider({
         blockId: input.blockId ?? firstBlock?.id ?? null,
         importance: IMPORTANCE_DEFAULT,
         docType: input.docType ?? null,
+        resourceId: null,
+        locked: false,
         mapX: input.mapX ?? null,
         mapY: input.mapY ?? null,
         order: project.modules.length,
@@ -371,6 +399,9 @@ export function ProjectProvider({
 
     updateModule: applyModulePatch,
     deleteModule: (id) => {
+      // Plantilla tasks can't be deleted in a class group (the DB refuses
+      // too — this keeps the UI from diverging from it).
+      if (findModule(id)?.locked) return;
       dispatch({ type: "DELETE_MODULE", id });
       mirror?.deleteModule(id);
     },
@@ -394,7 +425,8 @@ export function ProjectProvider({
 
     toggleDependency: (moduleId, depId) => {
       const mod = findModule(moduleId);
-      if (!mod || moduleId === depId) return;
+      // Links live on the dependent task: a plantilla task's links are fixed.
+      if (!mod || mod.locked || moduleId === depId) return;
       if (mod.dependsOn.includes(depId)) {
         applyModulePatch(moduleId, {
           dependsOn: mod.dependsOn.filter((d) => d !== depId),
@@ -408,6 +440,7 @@ export function ProjectProvider({
 
     setModuleBlock: (moduleId, blockId) => {
       if (!project.blocks.some((b) => b.id === blockId)) return;
+      if (findModule(moduleId)?.locked) return;
       applyModulePatch(moduleId, { blockId });
     },
 
@@ -439,6 +472,9 @@ export function ProjectProvider({
         name: input.name ?? "Nuevo bloque",
         mode: input.mode ?? "independent",
         order: project.blocks.length,
+        deliverables: [],
+        dueDate: null,
+        locked: false,
       };
       dispatch({ type: "ADD_BLOCK", block });
       mirror?.upsertBlock(block);
@@ -447,17 +483,38 @@ export function ProjectProvider({
 
     updateBlock: (id, patch) => {
       const current = project.blocks.find((b) => b.id === id);
+      // Locked blocks: only the date may change (name, mode, entrega are the
+      // teacher's).
+      if (current?.locked) {
+        const { dueDate } = patch;
+        if (dueDate === undefined) return;
+        patch = { dueDate };
+      }
       dispatch({ type: "UPDATE_BLOCK", id, patch });
       if (current) mirror?.upsertBlock({ ...current, ...patch });
     },
 
     deleteBlock: (id) => {
       if (project.blocks.length <= 1) return;
+      if (project.blocks.find((b) => b.id === id)?.locked) return;
       dispatch({ type: "DELETE_BLOCK", id });
       mirror?.deleteBlock(id);
     },
 
     reorderBlocks: (orderedIds) => {
+      // The plantilla fixes its blocks' order: refuse any reorder that would
+      // move one of them (the DB refuses too).
+      const nextOrder = new Map(orderedIds.map((id, i) => [id, i]));
+      if (
+        project.blocks.some(
+          (b) =>
+            b.locked &&
+            nextOrder.has(b.id) &&
+            nextOrder.get(b.id) !== b.order,
+        )
+      ) {
+        return;
+      }
       dispatch({ type: "REORDER_BLOCKS", orderedIds });
       const index = new Map(orderedIds.map((id, i) => [id, i]));
       for (const block of project.blocks) {
@@ -466,6 +523,67 @@ export function ProjectProvider({
           mirror?.upsertBlock({ ...block, order });
         }
       }
+    },
+
+    addResource: ({ kind, name }) => {
+      const resource: ProjectResource = {
+        id: crypto.randomUUID(),
+        name: name ?? RESOURCE_KIND_META[kind].defaultName,
+        kind,
+        url: null,
+        order: project.resources.length,
+        locked: false,
+      };
+      dispatch({ type: "ADD_RESOURCE", resource });
+      mirror?.upsertResource(resource);
+      return resource.id;
+    },
+
+    updateResource: (id, patch) => {
+      const current = project.resources.find((r) => r.id === id);
+      dispatch({ type: "UPDATE_RESOURCE", id, patch });
+      if (current) mirror?.upsertResource({ ...current, ...patch });
+    },
+
+    deleteResource: (id) => {
+      const current = project.resources.find((r) => r.id === id);
+      if (!current || current.locked) return;
+      // Precompute the reducer's cascade so the mirror can persist it.
+      const linked = project.modules.filter((m) => m.resourceId === id);
+      const boxes = project.blocks.filter((b) => b.deliverables.includes(id));
+      dispatch({ type: "DELETE_RESOURCE", id });
+      for (const mod of linked) mirror?.upsertModule({ ...mod, resourceId: null });
+      for (const block of boxes) {
+        mirror?.upsertBlock({
+          ...block,
+          deliverables: block.deliverables.filter((d) => d !== id),
+        });
+      }
+      mirror?.deleteResource(id);
+    },
+
+    setModuleResource: (moduleId, resourceId) => {
+      const resource = resourceId
+        ? project.resources.find((r) => r.id === resourceId)
+        : null;
+      if (resourceId && !resource) return;
+      if (findModule(moduleId)?.locked) return;
+      // The task's letter badge follows its tool, so every view that already
+      // renders `docType` shows W / PPT / </> without knowing about resources.
+      applyModulePatch(moduleId, {
+        resourceId,
+        docType: resource ? RESOURCE_KIND_META[resource.kind].docType : null,
+      });
+    },
+
+    toggleDeliverable: (blockId, resourceId) => {
+      const block = project.blocks.find((b) => b.id === blockId);
+      if (!block || block.locked) return;
+      const deliverables = block.deliverables.includes(resourceId)
+        ? block.deliverables.filter((d) => d !== resourceId)
+        : [...block.deliverables, resourceId];
+      dispatch({ type: "UPDATE_BLOCK", id: blockId, patch: { deliverables } });
+      mirror?.upsertBlock({ ...block, deliverables });
     },
 
     addChecklistItem: (moduleId, text) => {

@@ -14,6 +14,36 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      block_submissions: {
+        Row: {
+          id: string;
+          project_id: string;
+          group_id: string;
+          block_id: string;
+          submitted_by: string | null;
+          submitted_at: string;
+          payload: Json;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          group_id: string;
+          block_id: string;
+          submitted_by?: string | null;
+          submitted_at?: string;
+          payload: Json;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          group_id?: string;
+          block_id?: string;
+          submitted_by?: string | null;
+          submitted_at?: string;
+          payload?: Json;
+        };
+        Relationships: [];
+      };
       activity_log: {
         Row: {
           id: string;
@@ -315,6 +345,10 @@ export type Database = {
           doc_type: string | null;
           map_x: number | null;
           map_y: number | null;
+          url: string | null;
+          resource_id: string | null;
+          deliverables: string[];
+          locked: boolean;
           last_origin: string | null;
           done_at: string | null;
           created_at: string;
@@ -337,6 +371,10 @@ export type Database = {
           doc_type?: string | null;
           map_x?: number | null;
           map_y?: number | null;
+          url?: string | null;
+          resource_id?: string | null;
+          deliverables?: string[];
+          locked?: boolean;
           last_origin?: string | null;
           done_at?: string | null;
           created_at?: string;
@@ -359,6 +397,10 @@ export type Database = {
           doc_type?: string | null;
           map_x?: number | null;
           map_y?: number | null;
+          url?: string | null;
+          resource_id?: string | null;
+          deliverables?: string[];
+          locked?: boolean;
           last_origin?: string | null;
           done_at?: string | null;
           created_at?: string;
@@ -417,9 +459,13 @@ export type Database = {
         Args: { p_group_id: string };
         Returns: Json;
       };
+      submit_block_delivery: {
+        Args: { p_group_id: string; p_block_id: string; p_items: Json };
+        Returns: Json;
+      };
     };
     Enums: {
-      item_type: "task" | "milestone" | "objective";
+      item_type: "task" | "milestone" | "objective" | "resource";
       project_status: "active" | "in_review" | "closed";
       task_status: "todo" | "in_progress" | "done";
     };

@@ -17,9 +17,15 @@ import {
   rpcCreateResultSchema,
   updateProjectInputSchema,
   upsertBlockInputSchema,
+  upsertResourceInputSchema,
   upsertTaskInputSchema,
 } from "./schemas";
-import { blockToTaskRow, moduleToTaskRow, toRpcPayload } from "./mapping";
+import {
+  blockToTaskRow,
+  moduleToTaskRow,
+  resourceToTaskRow,
+  toRpcPayload,
+} from "./mapping";
 import { friendlyCloudError } from "./errors";
 
 // Server Functions for the cloud slice. Expected failures are RETURN VALUES
@@ -332,6 +338,31 @@ export async function upsertCloudBlock(
   if (error) return { ok: false, error: friendlyCloudError(error.message) };
   if (!data?.length) {
     return { ok: false, error: "Sin permiso para editar este bloque." };
+  }
+  return { ok: true };
+}
+
+/** Resources are stored as `tasks` rows of type "resource" — see mapping.ts. */
+export async function upsertCloudResource(
+  input: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = upsertResourceInputSchema.safeParse(input);
+  if (!parsed.success) return INVALID_INPUT;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .upsert(
+      resourceToTaskRow(
+        parsed.data.groupId,
+        parsed.data.resource,
+        parsed.data.origin,
+      ),
+    )
+    .select("id");
+  if (error) return { ok: false, error: friendlyCloudError(error.message) };
+  if (!data?.length) {
+    return { ok: false, error: "Sin permiso para editar este recurso." };
   }
   return { ok: true };
 }

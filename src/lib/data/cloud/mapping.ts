@@ -4,10 +4,16 @@ import type {
   Project,
   ProjectBlock,
   ProjectModule,
+  ProjectResource,
   TaskDocType,
   TeamMember,
 } from "../types";
-import { clampImportance, DOC_TYPE_META } from "../types";
+import {
+  clampImportance,
+  DOC_TYPE_META,
+  RESOURCE_KIND_META,
+  resourceKindFromDocType,
+} from "../types";
 import type { CreateProjectInput } from "./schemas";
 
 // Pure translation between the normalized DB rows and the prototype's flat
@@ -17,7 +23,9 @@ import type { CreateProjectInput } from "./schemas";
 // Blocks piggyback on the existing schema: a BLOQUE is stored as a `tasks`
 // row of type "milestone" (title = name, sort_order = order, description =
 // mode). The flow fields (depends_on, block_id, importance, doc_type,
-// map_x/map_y) have real columns since the task-flow migration; dangling
+// map_x/map_y) have real columns since the task-flow migration. A RECURSO
+// is a `tasks` row of type "resource" (title = name, doc_type = kind, url).
+// Tasks link one via resource_id; blocks list theirs in deliverables. Dangling
 // references (a dep or block that no longer exists) are normalized on read,
 // never treated as errors.
 
@@ -78,6 +86,8 @@ export function taskRowToModule(row: Tables<"tasks">): ProjectModule {
     blockId: row.block_id,
     importance: clampImportance(row.importance),
     docType: toDocType(row.doc_type),
+    resourceId: row.resource_id,
+    locked: row.locked,
     mapX: row.map_x,
     mapY: row.map_y,
     order: row.sort_order,
@@ -92,6 +102,21 @@ export function taskRowToBlock(row: Tables<"tasks">): ProjectBlock {
     name: row.title,
     mode: row.description === "independent" ? "independent" : "sequence",
     order: row.sort_order,
+    deliverables: row.deliverables,
+    dueDate: toIsoDate(row.due_date),
+    locked: row.locked,
+  };
+}
+
+/** A resource row is a stored RECURSO (see the header note). */
+export function taskRowToResource(row: Tables<"tasks">): ProjectResource {
+  return {
+    id: row.id,
+    name: row.title,
+    kind: resourceKindFromDocType(row.doc_type) ?? "word",
+    url: row.url,
+    order: row.sort_order,
+    locked: row.locked,
   };
 }
 
@@ -131,14 +156,25 @@ export function rowsToProject(
       name: "General",
       mode: "independent",
       order: 0,
+      deliverables: [],
+      dueDate: null,
+      locked: false,
     });
   }
   const firstBlockId = blocks[0].id;
   const strengths = jsonToMemberStrengths(group.strengths);
 
+  const resources = sorted
+    .filter((t) => t.type === "resource")
+    .map(taskRowToResource);
+  const resourceIds = new Set(resources.map((r) => r.id));
+
   // Normalize dangling references: a blockId pointing at a deleted block
-  // falls back to the first block, deps to deleted tasks are dropped.
-  const taskRows = sorted.filter((t) => t.type !== "milestone");
+  // falls back to the first block, deps to deleted tasks are dropped, links
+  // to deleted resources are cleared.
+  const taskRows = sorted.filter(
+    (t) => t.type !== "milestone" && t.type !== "resource",
+  );
   const taskIds = new Set(taskRows.map((t) => t.id));
   const blockIds = new Set(blocks.map((b) => b.id));
 
@@ -149,7 +185,11 @@ export function rowsToProject(
     startDate: toIsoDate(project.start_date),
     dueDate: toIsoDate(project.due_at),
     status: project.status,
-    blocks,
+    blocks: blocks.map((b) => ({
+      ...b,
+      deliverables: b.deliverables.filter((id) => resourceIds.has(id)),
+    })),
+    resources,
     members: members.map((m) => memberRowToTeamMember(m, strengths)),
     modules: taskRows.map((t) => {
       const mod = taskRowToModule(t);
@@ -160,6 +200,10 @@ export function rowsToProject(
             ? mod.blockId
             : firstBlockId,
         dependsOn: mod.dependsOn.filter((id) => taskIds.has(id)),
+        resourceId:
+          mod.resourceId && resourceIds.has(mod.resourceId)
+            ? mod.resourceId
+            : null,
       };
     }),
     // Write-only in the UI (nothing reads it back); refreshed by the reducer.
@@ -193,10 +237,12 @@ export function moduleToTaskRow(
     doc_type: module.docType,
     map_x: module.mapX,
     map_y: module.mapY,
+    resource_id: module.resourceId,
     last_origin: origin ?? null,
     created_at: module.createdAt,
     // done_at is deliberately absent: a DB trigger stamps/clears it on status
-    // transitions so clients can't forge completion times.
+    // transitions so clients can't forge completion times. `locked` too: only
+    // the spawn RPC sets it, a trigger refuses changing it.
   };
 }
 
@@ -212,10 +258,30 @@ export function blockToTaskRow(
     description: block.mode,
     type: "milestone",
     status: "todo",
-    due_date: null,
+    due_date: block.dueDate,
     sort_order: block.order,
     checklist: [],
     assignees: [],
+    deliverables: block.deliverables,
+    last_origin: origin ?? null,
+  };
+}
+
+export function resourceToTaskRow(
+  groupId: string,
+  resource: ProjectResource,
+  origin?: string | null,
+): TablesInsert<"tasks"> {
+  return {
+    id: resource.id,
+    group_id: groupId,
+    title: resource.name,
+    description: "",
+    type: "resource",
+    status: "todo",
+    sort_order: resource.order,
+    doc_type: RESOURCE_KIND_META[resource.kind].docType,
+    url: resource.url,
     last_origin: origin ?? null,
   };
 }

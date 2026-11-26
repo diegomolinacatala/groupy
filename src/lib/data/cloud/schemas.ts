@@ -29,6 +29,20 @@ export const projectBlockSchema = z.object({
   name: z.string().max(200),
   mode: z.enum(["sequence", "independent"]),
   order: z.number().int().min(0).max(100_000),
+  deliverables: z.array(z.uuid()).max(20).default([]),
+  dueDate: isoDate.nullable().default(null),
+  // Read-only for clients (the DB trigger owns it); accepted so the local
+  // model round-trips, never written.
+  locked: z.boolean().default(false),
+});
+
+export const projectResourceSchema = z.object({
+  id: z.uuid(),
+  name: z.string().max(200),
+  kind: z.enum(["word", "powerpoint", "github"]),
+  url: z.url({ protocol: /^https$/ }).max(2000).nullable(),
+  order: z.number().int().min(0).max(100_000),
+  locked: z.boolean().default(false),
 });
 
 export const projectModuleSchema = z.object({
@@ -50,6 +64,8 @@ export const projectModuleSchema = z.object({
     .default(null),
   mapX: z.number().min(0).max(1).nullable().default(null),
   mapY: z.number().min(0).max(1).nullable().default(null),
+  resourceId: z.uuid().nullable().default(null),
+  locked: z.boolean().default(false),
   order: z.number().int().min(0).max(100_000),
   // offset:true is LOAD-BEARING: Supabase returns created_at as
   // "…+00:00" (not "…Z"), and without it every edit to a cloud-loaded task
@@ -99,6 +115,12 @@ export const upsertTaskInputSchema = z.object({
 export const upsertBlockInputSchema = z.object({
   groupId: z.uuid(),
   block: projectBlockSchema,
+  origin: z.uuid().nullish(),
+});
+
+export const upsertResourceInputSchema = z.object({
+  groupId: z.uuid(),
+  resource: projectResourceSchema,
   origin: z.uuid().nullish(),
 });
 
@@ -276,3 +298,54 @@ export const reportPayloadSchema = z.object({
   tasks: z.array(rowSchema),
 });
 export type ReportPayload = z.infer<typeof reportPayloadSchema>;
+
+// --- Block entregas (submit_block_delivery) ----------------------------------
+
+export const entregaFileSchema = z.object({
+  path: z.string().min(1).max(500),
+  name: z.string().max(300),
+  size: z.number().int().min(0),
+  mime: z.string().max(200),
+});
+export type EntregaFile = z.infer<typeof entregaFileSchema>;
+
+export const entregaCommitSchema = z.object({
+  sha: z.string().regex(/^[0-9a-f]{7,40}$/i),
+  message: z.string().max(2000),
+  author: z.string().max(200),
+  date: z.string().max(40),
+  url: z.string().max(500),
+});
+export type EntregaCommit = z.infer<typeof entregaCommitSchema>;
+
+export const submitBlockInputSchema = z.object({
+  joinCode: z.string().trim().min(4).max(12),
+  blockId: z.uuid(),
+  items: z
+    .array(
+      z.object({
+        resourceId: z.uuid(),
+        file: entregaFileSchema.optional(),
+        commit: entregaCommitSchema.optional(),
+      }),
+    )
+    .max(20),
+});
+
+/** What block_submissions.payload holds (built by the RPC from the rows). */
+export const blockSubmissionPayloadSchema = z.object({
+  version: z.literal(1),
+  block_name: z.string(),
+  due_date: z.string().nullable(),
+  items: z.array(
+    z.object({
+      resource_id: z.uuid(),
+      kind: z.enum(["word", "powerpoint", "github"]),
+      name: z.string(),
+      url: z.string().nullable(),
+      file: entregaFileSchema.optional(),
+      commit: entregaCommitSchema.optional(),
+    }),
+  ),
+});
+export type BlockSubmissionPayload = z.infer<typeof blockSubmissionPayloadSchema>;

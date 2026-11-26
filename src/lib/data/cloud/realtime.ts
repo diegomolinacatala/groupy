@@ -14,6 +14,7 @@ import {
   rowsToProject,
   taskRowToBlock,
   taskRowToModule,
+  taskRowToResource,
   toIsoDate,
 } from "./mapping";
 
@@ -112,6 +113,11 @@ export function useCloudRealtime({
         applyRef.current({
           type: "APPLY_REMOTE_BLOCK",
           block: taskRowToBlock(row),
+        });
+      } else if (row.type === "resource") {
+        applyRef.current({
+          type: "APPLY_REMOTE_RESOURCE",
+          resource: taskRowToResource(row),
         });
       } else {
         applyRef.current({

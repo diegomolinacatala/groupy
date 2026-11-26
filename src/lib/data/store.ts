@@ -1,5 +1,10 @@
 import type { Project, ProjectBlock } from "./types";
-import { clampImportance, DOC_TYPE_META, IMPORTANCE_DEFAULT } from "./types";
+import {
+  clampImportance,
+  DOC_TYPE_META,
+  IMPORTANCE_DEFAULT,
+  RESOURCE_KIND_META,
+} from "./types";
 import { createSeedProject } from "./seed";
 
 // localStorage-backed persistence for the local prototype. Isolated here so the
@@ -21,13 +26,37 @@ function normalizeProject(parsed: Project): Project {
     ? parsed.blocks
     : [];
   if (blocks.length === 0) {
-    blocks.push({ id: crypto.randomUUID(), name: "General", mode: "independent", order: 0 });
+    blocks.push({
+      id: crypto.randomUUID(),
+      name: "General",
+      mode: "independent",
+      order: 0,
+      deliverables: [],
+      dueDate: null,
+      locked: false,
+    });
   }
+  const resources = Array.isArray(parsed.resources)
+    ? parsed.resources.filter((r) => r.kind in RESOURCE_KIND_META)
+    : [];
+  const resourceIds = new Set(resources.map((r) => r.id));
   const blockIds = new Set(blocks.map((b) => b.id));
   const firstBlockId = [...blocks].sort((a, b) => a.order - b.order)[0].id;
   return {
     ...parsed,
-    blocks,
+    blocks: blocks.map((b) => ({
+      ...b,
+      deliverables: Array.isArray(b.deliverables)
+        ? b.deliverables.filter((id) => resourceIds.has(id))
+        : [],
+      dueDate: typeof b.dueDate === "string" ? b.dueDate : null,
+      locked: b.locked === true,
+    })),
+    resources: resources.map((r) => ({
+      ...r,
+      url: typeof r.url === "string" ? r.url : null,
+      locked: r.locked === true,
+    })),
     members: parsed.members.map((m) => ({
       ...m,
       strengths: Array.isArray(m.strengths) ? m.strengths : [],
@@ -49,6 +78,11 @@ function normalizeProject(parsed: Project): Project {
         typeof m.docType === "string" && m.docType in DOC_TYPE_META
           ? m.docType
           : null,
+      resourceId:
+        typeof m.resourceId === "string" && resourceIds.has(m.resourceId)
+          ? m.resourceId
+          : null,
+      locked: m.locked === true,
       mapX: typeof m.mapX === "number" ? Math.min(1, Math.max(0, m.mapX)) : null,
       mapY: typeof m.mapY === "number" ? Math.min(1, Math.max(0, m.mapY)) : null,
     })),

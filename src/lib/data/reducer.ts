@@ -2,6 +2,7 @@ import type {
   Project,
   ProjectBlock,
   ProjectModule,
+  ProjectResource,
   TeamMember,
 } from "./types";
 
@@ -28,6 +29,9 @@ export type ProjectAction =
   | { type: "UPDATE_BLOCK"; id: string; patch: Partial<ProjectBlock> }
   | { type: "DELETE_BLOCK"; id: string }
   | { type: "REORDER_BLOCKS"; orderedIds: string[] }
+  | { type: "ADD_RESOURCE"; resource: ProjectResource }
+  | { type: "UPDATE_RESOURCE"; id: string; patch: Partial<ProjectResource> }
+  | { type: "DELETE_RESOURCE"; id: string }
   | { type: "ADD_MEMBER"; member: TeamMember }
   | { type: "UPDATE_MEMBER"; id: string; patch: Partial<TeamMember> }
   | { type: "DELETE_MEMBER"; id: string }
@@ -37,7 +41,8 @@ export type ProjectAction =
   // also what neutralizes any echo the origin-tag filter didn't catch.
   | { type: "APPLY_REMOTE_MODULE"; module: ProjectModule }
   | { type: "APPLY_REMOTE_BLOCK"; block: ProjectBlock }
-  // A deleted `tasks` row is a TAREA or a BLOQUE — only the id survives the
+  | { type: "APPLY_REMOTE_RESOURCE"; resource: ProjectResource }
+  // A deleted `tasks` row is a TAREA, a BLOQUE or a RECURSO — only the id survives the
   // delete event, so the reducer decides by looking the id up.
   | { type: "APPLY_REMOTE_TASKROW_DELETE"; id: string }
   | { type: "APPLY_REMOTE_MEMBER"; member: TeamMember }
@@ -102,6 +107,8 @@ function sameModule(a: ProjectModule, b: ProjectModule): boolean {
     a.blockId === b.blockId &&
     a.importance === b.importance &&
     a.docType === b.docType &&
+    a.resourceId === b.resourceId &&
+    a.locked === b.locked &&
     a.mapX === b.mapX &&
     a.mapY === b.mapY &&
     a.order === b.order
@@ -113,7 +120,21 @@ function sameBlock(a: ProjectBlock, b: ProjectBlock): boolean {
     a.id === b.id &&
     a.name === b.name &&
     a.mode === b.mode &&
-    a.order === b.order
+    a.order === b.order &&
+    sameStrings(a.deliverables, b.deliverables) &&
+    a.dueDate === b.dueDate &&
+    a.locked === b.locked
+  );
+}
+
+function sameResource(a: ProjectResource, b: ProjectResource): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.kind === b.kind &&
+    a.url === b.url &&
+    a.order === b.order &&
+    a.locked === b.locked
   );
 }
 
@@ -225,6 +246,38 @@ export function projectReducer(
       });
     }
 
+    case "ADD_RESOURCE":
+      return touch({
+        ...state,
+        resources: [...state.resources, action.resource],
+      });
+
+    case "UPDATE_RESOURCE":
+      return touch({
+        ...state,
+        resources: state.resources.map((r) =>
+          r.id === action.id ? { ...r, ...action.patch } : r,
+        ),
+      });
+
+    case "DELETE_RESOURCE":
+      // Unlink every task that used it and drop it from every entrega box.
+      return touch({
+        ...state,
+        resources: state.resources.filter((r) => r.id !== action.id),
+        modules: state.modules.map((m) =>
+          m.resourceId === action.id ? { ...m, resourceId: null } : m,
+        ),
+        blocks: state.blocks.map((b) =>
+          b.deliverables.includes(action.id)
+            ? {
+                ...b,
+                deliverables: b.deliverables.filter((d) => d !== action.id),
+              }
+            : b,
+        ),
+      });
+
     case "ADD_MEMBER":
       return touch({ ...state, members: [...state.members, action.member] });
 
@@ -287,7 +340,27 @@ export function projectReducer(
       });
     }
 
+    case "APPLY_REMOTE_RESOURCE": {
+      const existing = state.resources.find((r) => r.id === action.resource.id);
+      if (!existing) {
+        return touch({
+          ...state,
+          resources: [...state.resources, action.resource],
+        });
+      }
+      if (sameResource(existing, action.resource)) return state;
+      return touch({
+        ...state,
+        resources: state.resources.map((r) =>
+          r.id === action.resource.id ? action.resource : r,
+        ),
+      });
+    }
+
     case "APPLY_REMOTE_TASKROW_DELETE":
+      if (state.resources.some((r) => r.id === action.id)) {
+        return projectReducer(state, { type: "DELETE_RESOURCE", id: action.id });
+      }
       // DELETE_BLOCK refuses to drop the last block — correct here too: if
       // the remote group really emptied its blocks, the client-side "one
       // block always exists" invariant wins until the next full load.

@@ -20,9 +20,9 @@ import {
   wouldCreateCycle,
 } from "@/lib/data/flow";
 import {
-  DOC_TYPES,
   DOC_TYPE_META,
   IMPORTANCE_MAX,
+  RESOURCE_KIND_META,
   importanceScale,
   type ModuleStatus,
   type Project,
@@ -37,6 +37,8 @@ import { IconButton } from "@/components/ui/IconButton";
 import { AssigneePicker } from "@/components/ui/AssigneePicker";
 import { Popover } from "@/components/ui/Popover";
 import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { ResourceButton } from "@/components/resources/ResourceSetup";
+import { orderedResources } from "@/components/resources/ResourcesPanel";
 import { colorForKey } from "@/lib/utils/colors";
 import { deadlineLabel, formatShort } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
@@ -81,6 +83,7 @@ export function TaskModal() {
     toggleDependency,
     setModuleBlock,
     setImportance,
+    setModuleResource,
     addChecklistItem,
     updateChecklistItem,
     deleteChecklistItem,
@@ -110,6 +113,14 @@ export function TaskModal() {
     : null;
   const isLocked = flowEntry?.state === "locked";
   const blocks = orderedBlocks(project);
+  const resources = orderedResources(project.resources);
+  // Fixed by the teacher's plantilla: the structure (name, description,
+  // block, links, tool) is read-only; the work itself (estado, responsables,
+  // checklist, fecha) is the group's.
+  const fixed = activeModule?.locked ?? false;
+  const resource = activeModule?.resourceId
+    ? (project.resources.find((r) => r.id === activeModule.resourceId) ?? null)
+    : null;
 
   const handleDelete = () => {
     if (!activeModule) return;
@@ -147,6 +158,7 @@ export function TaskModal() {
     ? project.modules.filter(
         (m) =>
           m.id !== activeModule.id &&
+          !m.locked &&
           !m.dependsOn.includes(activeModule.id) &&
           !wouldCreateCycle(project, m.id, activeModule.id),
       )
@@ -177,15 +189,28 @@ export function TaskModal() {
             className="relative flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-pop"
           >
             <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-3">
-              <span className="type-overline">Tarea</span>
+              <span className="flex items-center gap-2">
+                <span className="type-overline">Tarea</span>
+                {fixed && (
+                  <span
+                    title="Definida por el profesor: el grupo la reparte y la trabaja, pero no la cambia."
+                    className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted"
+                  >
+                    <Lock className="h-3 w-3" />
+                    Del profesor
+                  </span>
+                )}
+              </span>
               <div className="flex items-center gap-1">
-                <IconButton
-                  label="Eliminar tarea"
-                  tone="danger"
-                  onClick={handleDelete}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </IconButton>
+                {!fixed && (
+                  <IconButton
+                    label="Eliminar tarea"
+                    tone="danger"
+                    onClick={handleDelete}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </IconButton>
+                )}
                 <IconButton label="Cerrar" onClick={closeModule}>
                   <X className="h-5 w-5" />
                 </IconButton>
@@ -213,6 +238,7 @@ export function TaskModal() {
                     modules={dependencies}
                     candidates={dependencyCandidates}
                     addLabel="Añadir dependencia"
+                    readOnly={fixed}
                     onNavigate={openModule}
                     onRemove={(id) => toggleDependency(activeModule.id, id)}
                     onAdd={(id) => toggleDependency(activeModule.id, id)}
@@ -228,12 +254,26 @@ export function TaskModal() {
                     modules={dependents}
                     candidates={dependentCandidates}
                     addLabel="Añadir bloqueo"
+                    isFixed={(m) => m.locked}
                     onNavigate={openModule}
                     onRemove={(id) => toggleDependency(id, activeModule.id)}
                     onAdd={(id) => toggleDependency(id, activeModule.id)}
                   />
                 </div>
               </div>
+
+              {/* The tool this task is done in: open it, or set it up. */}
+              {resource && (
+                <div className="mx-auto mt-5 flex w-fit flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-card">
+                  <span className="inline-flex items-center gap-2 text-sm text-ink-2">
+                    <DocTypeBadge
+                      docType={RESOURCE_KIND_META[resource.kind].docType}
+                    />
+                    Se hace en <b className="font-semibold text-ink">{resource.name || "Sin nombre"}</b>
+                  </span>
+                  <ResourceButton resource={resource} size="sm" />
+                </div>
+              )}
 
               {/* In a template everything is pendiente by definition — the
                   "waiting on…" banner only means something once a group works. */}
@@ -281,6 +321,7 @@ export function TaskModal() {
                         <button
                           key={block.id}
                           type="button"
+                          disabled={fixed && activeModule.blockId !== block.id}
                           onClick={() =>
                             setModuleBlock(activeModule.id, block.id)
                           }
@@ -294,34 +335,40 @@ export function TaskModal() {
                     </div>
                   </Field>
 
-                  <Field label="Tipo">
+                  <Field label="Herramienta">
                     <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateModule(activeModule.id, { docType: null })
-                        }
-                        className={pickerChip(activeModule.docType === null)}
-                      >
-                        Sin tipo
-                      </button>
-                      {DOC_TYPES.map((docType) => (
-                        <button
-                          key={docType}
-                          type="button"
-                          title={DOC_TYPE_META[docType].label}
-                          onClick={() =>
-                            updateModule(activeModule.id, { docType })
-                          }
-                          className={cn(
-                            pickerChip(activeModule.docType === docType),
-                            "font-mono",
-                          )}
-                        >
-                          {DOC_TYPE_META[docType].badge}
-                        </button>
-                      ))}
+                      {[null, ...resources].map((r) => {
+                        const active = (activeModule.resourceId ?? null) === (r?.id ?? null);
+                        if (fixed && !active) return null;
+                        return (
+                          <button
+                            key={r?.id ?? "none"}
+                            type="button"
+                            disabled={fixed}
+                            onClick={() =>
+                              setModuleResource(activeModule.id, r?.id ?? null)
+                            }
+                            className={cn(
+                              pickerChip(active),
+                              "inline-flex items-center gap-1.5 disabled:cursor-default",
+                            )}
+                          >
+                            {r && (
+                              <span className="font-mono text-[10px] opacity-80">
+                                {DOC_TYPE_META[RESOURCE_KIND_META[r.kind].docType].badge}
+                              </span>
+                            )}
+                            {r ? r.name || "Sin nombre" : "Ninguna"}
+                          </button>
+                        );
+                      })}
                     </div>
+                    {resources.length === 0 && !fixed && (
+                      <span className="mt-1 block text-xs text-muted-2">
+                        Añade un Word, PowerPoint o repositorio en
+                        «Herramientas».
+                      </span>
+                    )}
                   </Field>
 
                   <Field label="Importancia">
@@ -407,7 +454,8 @@ export function TaskModal() {
                           onCommit={(description) =>
                             updateModule(activeModule.id, { description })
                           }
-                          placeholder="Notas, enlaces…"
+                          readOnly={fixed}
+                          placeholder={fixed ? "Sin descripción." : "Notas, enlaces…"}
                           multiline
                           ariaLabel="Descripción de la tarea"
                           className="-ml-1.5 min-h-16 rounded-lg bg-surface-2/50 text-sm text-ink-2"
@@ -580,6 +628,7 @@ function TaskCard({
         <InlineText
           value={module.title}
           onCommit={(title) => updateModule(module.id, { title })}
+          readOnly={module.locked}
           placeholder="Título de la tarea"
           ariaLabel="Título de la tarea"
           // A just-created task opens ready to type: name it, press Enter.
@@ -653,6 +702,8 @@ function FlowColumn({
   modules,
   candidates,
   addLabel,
+  readOnly = false,
+  isFixed,
   onNavigate,
   onRemove,
   onAdd,
@@ -664,6 +715,10 @@ function FlowColumn({
   modules: ProjectModule[];
   candidates: ProjectModule[];
   addLabel: string;
+  /** Whole column fixed by the plantilla (no adding, no removing). */
+  readOnly?: boolean;
+  /** Per-link: a link stored on a plantilla task can't be removed. */
+  isFixed?: (module: ProjectModule) => boolean;
   onNavigate: (id: string) => void;
   onRemove: (id: string) => void;
   onAdd: (id: string) => void;
@@ -695,12 +750,15 @@ function FlowColumn({
             project={project}
             module={mod}
             onNavigate={() => onNavigate(mod.id)}
-            onRemove={() => onRemove(mod.id)}
+            onRemove={
+              readOnly || isFixed?.(mod) ? undefined : () => onRemove(mod.id)
+            }
           />
           {side === "left" && arrow}
         </span>
       ))}
 
+      {!readOnly && (
       <Popover
         portal
         className="w-80"
@@ -766,6 +824,7 @@ function FlowColumn({
           )
         }
       </Popover>
+      )}
     </div>
   );
 }
@@ -781,7 +840,8 @@ function FlowChip({
   project: Project;
   module: ProjectModule;
   onNavigate: () => void;
-  onRemove: () => void;
+  /** Absent = the link is fixed (plantilla) and can't be removed here. */
+  onRemove?: () => void;
 }): ReactNode {
   const pending = module.status !== "done";
   const owner = project.members.find((m) => module.assigneeIds.includes(m.id));
@@ -814,14 +874,18 @@ function FlowChip({
       >
         {module.title || "Sin título"}
       </button>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Quitar «${module.title || "Sin título"}»`}
-        className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-danger"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      {onRemove ? (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Quitar «${module.title || "Sin título"}»`}
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-danger"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        <span className="w-1" />
+      )}
     </span>
   );
 }

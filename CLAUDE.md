@@ -31,11 +31,15 @@ replace the submission in v1).
 | Peer evaluation | **Core v1**, simple version (score + comment, no complex ranking) |
 | Contribution tracking | **Manual** (tasks + check-ins = the GitHub-style lifecycle log) |
 | Report delivery | **Web view only** (by link) |
-| Hard rule | Teacher **cannot see in-progress work** — only the report after close |
+| Hard rule | Teacher **cannot see in-progress work** — only what a group explicitly delivers (block entregas, final report) |
 | Target | **Real-class pilot** (gated on the non-engineering prerequisites below) |
 | Teacher sign-in | **Email + password** (magic link / Google deferred) |
 | Local demo mode | **Kept alongside** the cloud app — the zero-login `localStorage` prototype stays for demos |
 | First cloud slice | **Cloud-save + shareable join code** (students anonymous), *before* teacher accounts |
+| Project structure (2026-11-26) | **Teacher-set plantilla, not free self-organization.** In a class group the teacher's tasks, blocks, resources and entrega boxes are **locked** (no delete/rename/move, enforced by a DB trigger); students assign, set status, tick checklists, set dates/positions, and may add **their own extra tasks** |
+| Shared work tools (2026-11-26) | **Microsoft 365** (Word, PowerPoint) + **GitHub** (public repos only) — nothing else for now |
+| Static copies (2026-11-26) | Students **upload the exported file** (PDF recommended) in the entrega box; Groupy never logs into Microsoft |
+| Entrega visibility (2026-11-26) | Each **block entrega** is a delivery: frozen snapshot, **visible to the teacher as soon as the group submits it**. Live work stays hidden |
 
 ### Why Anonymous Auth for students
 Students need zero-friction entry (no email/password) but reliable attribution + working RLS.
@@ -45,7 +49,60 @@ Supabase Anonymous Auth creates a persistent per-device session; the student onl
 
 ## Current state (updated 2026-10-06: pilot hardening — report delivery, device switch, mobile/perf)
 
-### Pilot hardening — 2026-10-06 (read this first)
+### Direction change — 2026-11-26: recursos + entregas por bloque (read this first)
+
+Groupy moves from "students freely create and organise" to **the teacher's plantilla
+is the backbone**. The task "type" stops being a decorative letter chip and becomes a
+link to a real shared tool.
+
+- **RECURSO** (`ProjectResource`, new): a shared work tool the teacher declares in
+  the plantilla — kind `word` | `powerpoint` | `github` + a name ("Memoria",
+  "Presentación final", "Repositorio"). Copied on spawn with no URL. In the group,
+  ONE student sets it up through a guided walkthrough: **Crear** (opens a new blank
+  Word/PowerPoint in their Microsoft 365 account, or github.com/new) → **Compartir**
+  (Word/PPT: "Cualquier persona con el vínculo — puede editar", falling back to
+  "Personas de la organización" when the UPV tenant blocks anonymous links; GitHub:
+  public repo + teammates as collaborators) → **pegar el enlace** (host-validated:
+  sharepoint/onedrive/office for Word/PPT, github.com/<owner>/<repo> checked against
+  the public API). Every task linked to that resource shows an "Abrir" button.
+- **Task ↔ recurso**: a task has an optional `resourceId`. The task's letter badge is
+  derived from the resource kind (word→W, powerpoint→PPT, github→</>); the old
+  free `docType` stays only for legacy/extra tasks.
+- **ENTREGA del bloque** (box at the end of each block): the teacher picks which
+  resources the block delivers (`ProjectBlock.deliverables` = resource ids) and the
+  block's due date. The group submits: per Word/PPT resource an **uploaded static
+  copy** (PDF recommended, stored in the private `entregas` Storage bucket) + the live
+  link as it was; per GitHub resource a **commit picked from the repo's commit list**
+  (sha + message + author + date). Latest submission wins (`unique(group_id,
+  block_id)`). The teacher sees it immediately (repo card + commit link, inline PDF).
+  Only class-code groups (real teacher) can submit; local demo shows the box read-only.
+- **Storage model (piggybacks like blocks did)**: a RECURSO is a `tasks` row of
+  `type='resource'` (title = name, `doc_type` = kind via doc→word, slides→powerpoint,
+  code→github; new `url` column). New `tasks` columns: `url text`, `resource_id
+  uuid` (task→resource), `deliverables uuid[]` (on block rows), `locked boolean`
+  (true on rows copied from a plantilla). Spawn remaps `resource_id`/`deliverables`
+  through the same id map as `depends_on`/`block_id`. New table `block_submissions`
+  + `submit_block_delivery` RPC (snapshot built from rows, never trusted client
+  data except the commit metadata and file paths). Migration
+  `20261126100000_resources_entregas.sql` (+ `20261126095900_resource_item_type.sql`,
+  the enum value on its own so it is committed before use).
+- **UI**: `src/components/resources/` (`ResourceSetup` = guided dialog + the
+  Abrir/Crear button; `ResourcesPanel` = "Herramientas" strip in the template
+  editor header and card in the Principal rail), TaskModal "Herramienta" picker
+  (replaces the free "Tipo" chips; linking sets `docType` so every view's badge
+  follows) + "Se hace en X · Abrir en Word" bar + read-only "Del profesor" mode,
+  `src/components/entregas/EntregaBox.tsx` under the Map corkboard (teacher:
+  pick deliverables + date; group: attach PDFs, pick commit, submit),
+  teacher `/profesor/entregas/[code]` (signed URLs, inline PDF, commit card) +
+  "n entregas" chip per group on the teacher home. GitHub is read from the
+  BROWSER (public API, 60 req/h per user IP), never the server.
+- **Verified 2026-11-26**: `npm run test:db` 77/77 (36 new checks: spawn copies +
+  remaps + locks, trigger refusals, storage folder RLS, teacher sees only
+  delivered files, RPC guards). Local demo verified in the browser (setup
+  dialog + link validation, task bar, entrega box). **NOT verified against the
+  hosted DB** (paused): template editor, real upload, submit, teacher page.
+
+### Pilot hardening — 2026-10-06
 
 Ops runbook: `docs/PUESTA-EN-MARCHA.md`; teacher-facing guide: `docs/GUIA-PROFESOR.md`.
 
@@ -346,6 +403,11 @@ spawn themselves → teacher sees roster only.
 | Deliver the report (`submit_group_report`) | ✅ claimed member of a class-code group | ❌ `NOT_A_MEMBER` |
 | Read delivered reports | ✅ own group's | ✅ groups spawned from own templates |
 | Free a seat (`release_member`) | ✅ anyone inside the group | ❌ `NOT_A_MEMBER` |
+| Declare resources + entrega boxes | ❌ in class groups (locked rows) | ✅ in own templates |
+| Set up a resource (paste its link) | ✅ own group | ❌ |
+| Submit a block entrega (`submit_block_delivery`) | ✅ claimed member of a class-code group | ❌ `NOT_A_MEMBER` |
+| Read block entregas + uploaded files | ✅ own group's | ✅ groups spawned from own templates, once submitted |
+| Delete/rename/move a teacher-locked task/block/resource | ❌ `LOCKED` (trigger) | n/a (edits the template) |
 | Delete | own group's tasks/members | own templates (spawned groups keep working) |
 
 ### Informe para el profesor — shipped 2026-07-05
@@ -376,7 +438,10 @@ spawn themselves → teacher sees roster only.
 ## Scope
 
 **In (v1):**
-- Teacher template: objectives, task list, milestones, rubric.
+- Teacher template: objectives, task list, milestones, rubric — **plus resources
+  (Word / PowerPoint / GitHub) and an entrega box per block**; locked in class groups.
+- Guided resource setup (create → share → paste link) and block entregas with
+  uploaded static copies + picked GitHub commit, visible to the teacher on submit.
 - Shareable join code; passwordless student entry.
 - Group instance spawned from a template; students **self-organize** into groups.
 - Manual tracking: task assignment + status + check-ins (lifecycle log).
@@ -419,7 +484,12 @@ groups            (id, project_id, name, join_code, created_by_member, strengths
 tasks             (id, group_id, title, description, type task|milestone(=bloque),
                    status, due_date, sort_order, checklist jsonb, assignees uuid[],
                    depends_on uuid[], block_id, importance real, doc_type,
-                   map_x/map_y, last_origin, done_at)
+                   map_x/map_y, last_origin, done_at,
+                   url, resource_id, deliverables uuid[], locked)
+                   -- type: task | milestone(=bloque) | resource(=recurso W/PPT/GitHub)
+block_submissions (id, project_id, group_id, block_id, submitted_by, submitted_at,
+                   payload jsonb)  -- unique(group_id, block_id), latest wins
+storage: bucket `entregas`, path <group_id>/<block_id>/<file>
 activity_log      (id, group_id, actor_member, action, note, created_at)   -- manual check-ins
 peer_evaluations  (id, project_id, group_id, rater_member, ratee_member, score, comment)
 reports           (id, project_id, group_id, generated_at, payload jsonb)  -- immutable snapshot
@@ -438,7 +508,8 @@ to a `group_members` row. Report `payload` is an immutable snapshot at close.
 | projects (groups) | ✅ where participating | ✅ own rows (meta only — title/dates/status) |
 | groups / group_members / tasks / activity_log | ✅ own group | ❌ **never live** (template task rows are the one teacher-scoped exception) |
 | peer_evaluations | ✅ writes own | ❌ |
-| reports | ✅ own group's (written ONLY via `submit_group_report`) | ✅ **only window into the work** |
+| reports | ✅ own group's (written ONLY via `submit_group_report`) | ✅ **window into the work** (final) |
+| block_submissions + `entregas` bucket | ✅ own group's (written ONLY via `submit_block_delivery` / own-group folder upload) | ✅ own templates' groups, **only what was submitted** |
 
 Extra guard: `claim_member` refuses non-anonymous sessions, so a signed-in teacher can
 never become a group member and inherit student-level reads.
@@ -450,7 +521,8 @@ Built: `createTeacherTemplate` / `deleteTeacherTemplate` (template-actions.ts) �
 `createGroupFromTemplate` · `claimCloudMember` · `updateCloudProject` ·
 `upsertCloudTask` / `upsertCloudBlock` / `deleteCloudTask` · member CRUD ·
 `setCloudMemberStrengths` · `releaseCloudMember` · `getReportDelivery` /
-`submitReportToTeacher` (report-actions.ts). Pending: `logCheckin` · `submitPeerEval`.
+`submitReportToTeacher` (report-actions.ts) · `upsertCloudResource` · `getBlockEntregas` /
+`submitBlockEntrega` (entrega-actions.ts). Pending: `logCheckin` · `submitPeerEval`.
 
 ## Success criteria (verifiable)
 
@@ -462,9 +534,10 @@ Built: `createTeacherTemplate` / `deleteTeacherTemplate` (template-actions.ts) �
 
 ## Engineering roadmap
 
-> Status 2026-10-06: **1–7 done except peer-eval** — groups now hand their report to the
-> teacher. Pilot hardening shipped in code; the hosted DB still needs the two new
-> migrations + Auth settings (docs/PUESTA-EN-MARCHA.md). **Next:** peer evaluation.
+> Status 2026-11-26: **1–7 done except peer-eval**. **Now:** recursos (Word/PPT/GitHub)
+> + entregas por bloque + teacher-locked plantillas (see "Direction change"). The hosted
+> DB still needs the 2026-10-06 migrations + this one (docs/PUESTA-EN-MARCHA.md).
+> **Then:** peer evaluation.
 
 1. **Bootstrap** — ✅ Next 16 app, deps, `.env.local`, dev runs.
 2. **Auth** — ✅ student **anonymous auth + join-by-code** live (`/p/[code]` claim flow).

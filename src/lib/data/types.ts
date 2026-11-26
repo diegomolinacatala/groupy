@@ -41,6 +41,35 @@ export interface ProjectBlock {
   name: string;
   mode: BlockMode;
   order: number;
+  /**
+   * The block's ENTREGA box: ids of the resources the group must hand in
+   * when the block ends (Word/PPT → uploaded static copy, GitHub → a commit).
+   * Empty = this block has no entrega.
+   */
+  deliverables: string[];
+  /** Entrega date of the block ("yyyy-mm-dd"). */
+  dueDate: string | null;
+  /** Copied from the teacher's plantilla: structure can't be changed. */
+  locked: boolean;
+}
+
+/** The shared work tools Groupy knows how to set up and collect. */
+export type ResourceKind = "word" | "powerpoint" | "github";
+
+/**
+ * A RECURSO: a shared work tool (a Word document, a PowerPoint, a GitHub
+ * repo) declared in the plantilla and set up ONCE by a student (url).
+ * Tasks point at it (`ProjectModule.resourceId`); blocks ask for it in their
+ * entrega box (`ProjectBlock.deliverables`).
+ */
+export interface ProjectResource {
+  id: string;
+  name: string;
+  kind: ResourceKind;
+  /** The shared link, pasted after the guided setup. Null = not set up yet. */
+  url: string | null;
+  order: number;
+  locked: boolean;
 }
 
 /**
@@ -70,6 +99,10 @@ export interface ProjectModule {
   /** 1–10, continuous. Shown as size in Organización, edited by resizing. */
   importance: number;
   docType: TaskDocType | null;
+  /** The shared tool this task is done in (its badge + "Abrir" button). */
+  resourceId: string | null;
+  /** Copied from the teacher's plantilla: can't be renamed/deleted/moved. */
+  locked: boolean;
   /**
    * Free position on the block's corkboard (Mapa), stored as fractions of
    * the board (0–1) so placement survives resizes. Null = auto-layout by
@@ -89,6 +122,7 @@ export interface Project {
   dueDate: string | null;
   status: ProjectStatus;
   blocks: ProjectBlock[];
+  resources: ProjectResource[];
   members: TeamMember[];
   modules: ProjectModule[];
   updatedAt: string; // ISO
@@ -127,6 +161,60 @@ export const DOC_TYPE_META: Record<TaskDocType, { label: string; badge: string }
   code: { label: "Código", badge: "</>" },
   image: { label: "Imagen", badge: "IMG" },
 };
+
+/**
+ * Per-kind facts for resources. `docType` is how the kind is stored (the
+ * tasks.doc_type column) and which letter badge it shows.
+ * `createUrl` opens a NEW blank file: office.com's launch URLs with auth=2
+ * (work/school account — UPV students sign in with their university
+ * Microsoft 365), github.com/new for repos.
+ */
+export const RESOURCE_KIND_META: Record<
+  ResourceKind,
+  {
+    label: string;
+    defaultName: string;
+    docType: TaskDocType;
+    app: string;
+    createUrl: string;
+    /** Whether the entrega asks for an uploaded file (vs. a commit). */
+    needsFile: boolean;
+  }
+> = {
+  word: {
+    label: "Documento Word",
+    defaultName: "Memoria",
+    docType: "doc",
+    app: "Word",
+    createUrl: "https://www.office.com/launch/word?auth=2",
+    needsFile: true,
+  },
+  powerpoint: {
+    label: "Presentación PowerPoint",
+    defaultName: "Presentación",
+    docType: "slides",
+    app: "PowerPoint",
+    createUrl: "https://www.office.com/launch/powerpoint?auth=2",
+    needsFile: true,
+  },
+  github: {
+    label: "Repositorio GitHub",
+    defaultName: "Repositorio",
+    docType: "code",
+    app: "GitHub",
+    createUrl: "https://github.com/new",
+    needsFile: false,
+  },
+};
+
+export const RESOURCE_KINDS: ResourceKind[] = ["word", "powerpoint", "github"];
+
+export function resourceKindFromDocType(docType: string | null): ResourceKind | null {
+  for (const kind of RESOURCE_KINDS) {
+    if (RESOURCE_KIND_META[kind].docType === docType) return kind;
+  }
+  return null;
+}
 
 export const DOC_TYPES: TaskDocType[] = [
   "doc",

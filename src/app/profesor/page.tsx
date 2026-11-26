@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTeacherUser } from "@/lib/auth/teacher";
 import {
   loadTeacherDeliveries,
+  loadTeacherEntregaCounts,
   loadTeacherOverview,
 } from "@/lib/data/cloud/teacher-load";
 import { TeacherAccess } from "@/components/teacher/TeacherAccess";
@@ -23,9 +24,10 @@ export default async function TeacherPage({
   const teacher = await getTeacherUser();
   if (!teacher) return <TeacherAccess notice={notice} />;
 
-  const [overview, deliveries] = await Promise.all([
+  const [overview, deliveries, entregas] = await Promise.all([
     loadTeacherOverview(),
     loadTeacherDeliveries(),
+    loadTeacherEntregaCounts(),
   ]);
   // The RPC answers null when the session isn't a real account; getTeacherUser
   // already filtered that, so this only fires on races (e.g. just signed out).
@@ -50,6 +52,7 @@ export default async function TeacherPage({
     <TeacherHome
       templates={overview.templates}
       deliveries={deliveries}
+      entregas={entregas}
       email={teacher.email ?? ""}
     />
   );

@@ -3,8 +3,10 @@ import type { Tables } from "@/lib/supabase/database.types";
 import type { Project } from "../types";
 import { rowsToProject } from "./mapping";
 import {
+  blockSubmissionPayloadSchema,
   reportPayloadSchema,
   teacherOverviewSchema,
+  type BlockSubmissionPayload,
   type TeacherTemplate,
 } from "./schemas";
 import { friendlyCloudError } from "./errors";
@@ -201,4 +203,121 @@ export async function loadTeacherReport(
     console.error("[teacher] report snapshot unreadable:", error);
     return { state: "error", message: "El informe entregado no se puede leer." };
   }
+}
+
+// --- Block entregas -------------------------------------------------------------
+// What a group handed in at the end of a block (submit_block_delivery). Like
+// reports, readable by the teacher of the template the group came from; the
+// uploaded static copies are served through short-lived signed URLs, which
+// the storage policy only grants for files a submission references.
+
+/** Group join code → number of blocks it has delivered. */
+export async function loadTeacherEntregaCounts(): Promise<Record<string, number>> {
+  const supabase = await createClient();
+  const subsRes = await supabase.from("block_submissions").select("project_id");
+  if (subsRes.error) {
+    // Migration not pushed yet / transient: the home renders without marks.
+    console.error("[teacher] block entregas unavailable:", subsRes.error.message);
+    return {};
+  }
+  if (subsRes.data.length === 0) return {};
+
+  const ids = [...new Set(subsRes.data.map((s) => s.project_id))];
+  const projectsRes = await supabase
+    .from("projects")
+    .select("id, join_code")
+    .in("id", ids);
+  if (projectsRes.error) return {};
+  const codeById = new Map(projectsRes.data.map((p) => [p.id, p.join_code]));
+  const counts: Record<string, number> = {};
+  for (const sub of subsRes.data) {
+    const code = codeById.get(sub.project_id);
+    if (code) counts[code] = (counts[code] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export interface TeacherEntrega {
+  blockId: string;
+  submittedAt: string;
+  payload: BlockSubmissionPayload;
+  /** storage path → signed URL (1 h). Missing = the file can't be served. */
+  fileUrls: Record<string, string>;
+}
+
+export type TeacherEntregasResult =
+  | { state: "not_found" }
+  | { state: "error"; message: string }
+  | {
+      state: "ready";
+      title: string;
+      joinCode: string;
+      entregas: TeacherEntrega[];
+    };
+
+export async function loadTeacherEntregas(
+  code: string,
+): Promise<TeacherEntregasResult> {
+  const supabase = await createClient();
+  const projectRes = await supabase
+    .from("projects")
+    .select("id, title, join_code")
+    .eq("join_code", code.toUpperCase())
+    .eq("is_template", false)
+    .maybeSingle();
+  if (projectRes.error) {
+    return { state: "error", message: friendlyCloudError(projectRes.error.message) };
+  }
+  if (!projectRes.data) return { state: "not_found" };
+
+  const subsRes = await supabase
+    .from("block_submissions")
+    .select("block_id, submitted_at, payload")
+    .eq("project_id", projectRes.data.id)
+    .order("submitted_at");
+  if (subsRes.error) {
+    return { state: "error", message: friendlyCloudError(subsRes.error.message) };
+  }
+
+  const entregas: TeacherEntrega[] = [];
+  for (const row of subsRes.data) {
+    const payload = blockSubmissionPayloadSchema.safeParse(row.payload);
+    if (!payload.success) continue;
+    entregas.push({
+      blockId: row.block_id,
+      submittedAt: row.submitted_at,
+      payload: payload.data,
+      fileUrls: {},
+    });
+  }
+
+  const paths = entregas.flatMap((e) =>
+    e.payload.items.flatMap((i) => (i.file ? [i.file.path] : [])),
+  );
+  if (paths.length > 0) {
+    const signed = await supabase.storage
+      .from("entregas")
+      .createSignedUrls(paths, 60 * 60);
+    if (signed.error) {
+      console.error("[teacher] signed urls unavailable:", signed.error.message);
+    } else {
+      const byPath = new Map<string, string>();
+      for (const s of signed.data) {
+        if (s.path && s.signedUrl && !s.error) byPath.set(s.path, s.signedUrl);
+      }
+      for (const entrega of entregas) {
+        for (const item of entrega.payload.items) {
+          const url = item.file ? byPath.get(item.file.path) : undefined;
+          if (item.file && url) entrega.fileUrls[item.file.path] = url;
+        }
+      }
+    }
+  }
+
+  return {
+    state: "ready",
+    title: projectRes.data.title,
+    joinCode: projectRes.data.join_code,
+    entregas,
+  };
 }

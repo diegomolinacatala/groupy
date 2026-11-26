@@ -2,6 +2,7 @@ import type {
   Project,
   ProjectBlock,
   ProjectModule,
+  ProjectResource,
   TeamMember,
 } from "./types";
 import { toISODate } from "@/lib/utils/dates";
@@ -67,24 +68,36 @@ export function createSeedProject(): Project {
     name: "Investigación",
     mode: "sequence",
     order: 0,
+    deliverables: [],
+    dueDate: null,
+    locked: false,
   };
   const redaccion: ProjectBlock = {
     id: uid(),
     name: "Redacción",
     mode: "sequence",
     order: 1,
+    deliverables: [],
+    dueDate: null,
+    locked: false,
   };
   const presentacion: ProjectBlock = {
     id: uid(),
     name: "Presentación",
     mode: "sequence",
     order: 2,
+    deliverables: [],
+    dueDate: null,
+    locked: false,
   };
   const gestion: ProjectBlock = {
     id: uid(),
     name: "Gestión",
     mode: "independent",
     order: 3,
+    deliverables: [],
+    dueDate: null,
+    locked: false,
   };
 
   // Ids up-front so dependsOn can reference them.
@@ -109,6 +122,8 @@ export function createSeedProject(): Project {
     // Null = the corkboard auto-lays these out by dependency depth.
     mapX: null,
     mapY: null,
+    resourceId: null,
+    locked: false,
   };
 
   const modules: ProjectModule[] = [
@@ -289,6 +304,36 @@ export function createSeedProject(): Project {
     },
   ];
 
+  // Shared tools: the memoria (Word) and the final deck (PowerPoint) start
+  // NOT set up, so the demo shows the guided setup flow.
+  const memoria: ProjectResource = {
+    id: uid(),
+    name: "Memoria",
+    kind: "word",
+    url: null,
+    order: 0,
+    locked: false,
+  };
+  const diapositivas: ProjectResource = {
+    id: uid(),
+    name: "Presentación final",
+    kind: "powerpoint",
+    url: null,
+    order: 1,
+    locked: false,
+  };
+  const linked = modules.map((m) =>
+    m.docType === "doc"
+      ? { ...m, resourceId: memoria.id }
+      : m.docType === "slides"
+        ? { ...m, resourceId: diapositivas.id }
+        : m,
+  );
+  redaccion.deliverables = [memoria.id];
+  redaccion.dueDate = relDate(9);
+  presentacion.deliverables = [memoria.id, diapositivas.id];
+  presentacion.dueDate = relDate(23);
+
   return {
     id: uid(),
     title: "Proyecto de Diseño de Servicios",
@@ -298,8 +343,9 @@ export function createSeedProject(): Project {
     dueDate: relDate(23),
     status: "active",
     blocks: [investigacion, redaccion, presentacion, gestion],
+    resources: [memoria, diapositivas],
     members,
-    modules,
+    modules: linked,
     updatedAt: new Date().toISOString(),
   };
 }

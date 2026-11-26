@@ -39,6 +39,7 @@ import {
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { ResourcesPanel } from "@/components/resources/ResourcesPanel";
 import { InlineAddTask } from "@/components/ui/InlineAddTask";
 import { colorForKey } from "@/lib/utils/colors";
 import {
@@ -789,6 +790,9 @@ function PersonalRail({
           </div>
         )}
       </section>
+
+      {/* The group's shared Word / PowerPoint / repo: open or set up. */}
+      <ResourcesPanel />
 
       <div className="flex flex-col gap-2">
         <InlineAddTask

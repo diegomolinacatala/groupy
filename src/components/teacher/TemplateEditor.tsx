@@ -11,6 +11,7 @@ import { InlineText } from "@/components/ui/InlineText";
 import { DateField } from "@/components/ui/DateField";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
+import { ResourcesPanel } from "@/components/resources/ResourcesPanel";
 
 // The template editor: the SAME map the groups will use, owned by the
 // teacher. Its own slim shell instead of the dashboard's (no identity, no
@@ -98,6 +99,11 @@ export function TemplateEditor() {
             ariaLabel="Instrucciones para los grupos"
             className="-ml-1.5 max-w-3xl text-sm text-ink-2"
           />
+        </div>
+
+        {/* The shared tools every group will set up (Word / PPT / GitHub). */}
+        <div className="border-t border-line/70 px-4 py-2 md:px-6">
+          <ResourcesPanel variant="strip" />
         </div>
       </header>
 

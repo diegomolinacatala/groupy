@@ -28,6 +28,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils/cn";
 import { Corkboard, CorkNodeStatic, autoLayoutFractions } from "./Corkboard";
+import { EntregaBox } from "@/components/entregas/EntregaBox";
 
 // The map: a centered rail of DIAMONDS — one per BLOQUE — and exactly ONE
 // block open below as a free-drop corkboard (no stacked scrolling). Click a
@@ -197,7 +198,7 @@ export function MapView() {
         {activeFlow && (
           <BlockBar
             blockFlow={activeFlow}
-            canDelete={blocks.length > 1}
+            canDelete={blocks.length > 1 && !activeFlow.block.locked}
             onRename={(name) => updateBlock(activeFlow.block.id, { name })}
             onToggleMode={() =>
               updateBlock(activeFlow.block.id, {
@@ -253,6 +254,10 @@ export function MapView() {
             )
           )}
         </div>
+
+        {/* The block's ENTREGA box: defined in the plantilla, handed in by
+            the group. Renders nothing for a block without one. */}
+        {activeFlow && <EntregaBox block={activeFlow.block} />}
       </div>
 
       {/* The traveling card lives in a portal so the board never clips it.
@@ -524,6 +529,7 @@ function BlockBar({
       <InlineText
         value={block.name}
         onCommit={onRename}
+        readOnly={block.locked}
         placeholder="Nombre del bloque"
         ariaLabel="Nombre del bloque"
         className="type-display -ml-1 text-lg"
@@ -536,7 +542,12 @@ function BlockBar({
       <button
         type="button"
         onClick={onToggleMode}
-        title="Cambiar el orden del bloque"
+        disabled={block.locked}
+        title={
+          block.locked
+            ? "Lo fija la plantilla del profesor"
+            : "Cambiar el orden del bloque"
+        }
         className={cn(
           "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
           block.mode === "sequence"

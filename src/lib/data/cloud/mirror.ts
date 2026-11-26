@@ -7,6 +7,7 @@ import {
   updateCloudMember,
   updateCloudProject,
   upsertCloudBlock,
+  upsertCloudResource,
   upsertCloudTask,
 } from "./actions";
 
@@ -66,6 +67,19 @@ export function createCloudMirror(ctx: CloudContext): ProjectMirror {
     // A block is a milestone row in `tasks` — same delete path.
     deleteBlock: (id) =>
       enqueue("el bloque", () =>
+        deleteCloudTask({ groupId: ctx.groupId, taskId: id }),
+      ),
+    upsertResource: (resource) =>
+      enqueue("el recurso", () =>
+        upsertCloudResource({
+          groupId: ctx.groupId,
+          resource,
+          origin: ctx.tabId,
+        }),
+      ),
+    // A resource is a `tasks` row too — same delete path.
+    deleteResource: (id) =>
+      enqueue("el recurso", () =>
         deleteCloudTask({ groupId: ctx.groupId, taskId: id }),
       ),
     addMember: (member) =>

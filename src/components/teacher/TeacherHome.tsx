@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   FileText,
+  Inbox,
   LayoutTemplate,
   Link2,
   LogOut,
@@ -33,16 +34,20 @@ import { formatDeliveredAt } from "@/components/report/print";
 
 /** Group join code → ISO time its report was delivered. */
 type Deliveries = Record<string, string>;
+/** Group join code → number of blocks it has handed in. */
+type EntregaCounts = Record<string, number>;
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] || name;
 
 export function TeacherHome({
   templates,
   deliveries,
+  entregas = {},
   email,
 }: {
   templates: TeacherTemplate[];
   deliveries: Deliveries;
+  entregas?: EntregaCounts;
   email: string;
 }) {
   const router = useRouter();
@@ -124,6 +129,7 @@ export function TeacherHome({
                 key={template.id}
                 template={template}
                 deliveries={deliveries}
+                entregas={entregas}
                 onDeleted={() => router.refresh()}
               />
             ))}
@@ -178,10 +184,12 @@ function EmptyState({
 function TemplateCard({
   template,
   deliveries,
+  entregas,
   onDeleted,
 }: {
   template: TeacherTemplate;
   deliveries: Deliveries;
+  entregas: EntregaCounts;
   onDeleted: () => void;
 }) {
   const [deleting, setDeleting] = useState(false);
@@ -258,6 +266,7 @@ function TemplateCard({
                 key={group.join_code}
                 group={group}
                 deliveredAt={deliveries[group.join_code] ?? null}
+                entregaCount={entregas[group.join_code] ?? 0}
               />
             ))}
           </ul>
@@ -271,9 +280,11 @@ function TemplateCard({
 function GroupRow({
   group,
   deliveredAt,
+  entregaCount,
 }: {
   group: SpawnedGroup;
   deliveredAt: string | null;
+  entregaCount: number;
 }) {
   const claimed = group.members.filter((m) => m.claimed).length;
   const names = group.members.map((m) => firstName(m.display_name)).join(", ");
@@ -304,6 +315,15 @@ function GroupRow({
       <span className="shrink-0 text-xs tabular-nums text-muted">
         {claimed}/{group.members.length} dentro
       </span>
+      {entregaCount > 0 && (
+        <Link
+          href={`/profesor/entregas/${group.join_code}`}
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 transition-colors hover:bg-surface-2"
+        >
+          <Inbox className="h-3.5 w-3.5" />
+          {entregaCount} {entregaCount === 1 ? "entrega" : "entregas"}
+        </Link>
+      )}
       {deliveredAt ? (
         <Link
           href={`/profesor/informe/${group.join_code}`}

@@ -11,6 +11,8 @@ interface InlineTextProps {
   className?: string;
   /** Focus on mount — for "type right away" flows (e.g. a just-created task). */
   autoFocus?: boolean;
+  /** Plain text, not editable (e.g. a task fixed by the teacher's plantilla). */
+  readOnly?: boolean;
 }
 
 const autoGrow = (el: HTMLTextAreaElement | null) => {
@@ -32,6 +34,7 @@ export function InlineText({
   ariaLabel,
   className,
   autoFocus = false,
+  readOnly = false,
 }: InlineTextProps) {
   const commit = (next: string) => {
     if (next !== value) onCommit(next);
@@ -41,6 +44,22 @@ export function InlineText({
     "editable w-full bg-transparent px-1.5 py-1 outline-none placeholder:text-muted-2",
     className,
   );
+
+  if (readOnly) {
+    return (
+      <p
+        aria-label={ariaLabel}
+        className={cn(
+          "w-full px-1.5 py-1",
+          multiline && "whitespace-pre-wrap",
+          !value && "text-muted-2",
+          className,
+        )}
+      >
+        {value || placeholder}
+      </p>
+    );
+  }
 
   if (multiline) {
     return (
