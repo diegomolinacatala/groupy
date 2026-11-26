@@ -20,9 +20,7 @@ import {
   wouldCreateCycle,
 } from "@/lib/data/flow";
 import {
-  DOC_TYPE_META,
   IMPORTANCE_MAX,
-  RESOURCE_KIND_META,
   importanceScale,
   type ModuleStatus,
   type Project,
@@ -37,8 +35,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { AssigneePicker } from "@/components/ui/AssigneePicker";
 import { Popover } from "@/components/ui/Popover";
 import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
-import { ResourceButton } from "@/components/resources/ResourceSetup";
-import { orderedResources } from "@/components/resources/ResourcesPanel";
+import { TaskToolBar } from "@/components/resources/TaskToolBar";
 import { colorForKey } from "@/lib/utils/colors";
 import { deadlineLabel, formatShort } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
@@ -83,7 +80,6 @@ export function TaskModal() {
     toggleDependency,
     setModuleBlock,
     setImportance,
-    setModuleResource,
     addChecklistItem,
     updateChecklistItem,
     deleteChecklistItem,
@@ -113,14 +109,10 @@ export function TaskModal() {
     : null;
   const isLocked = flowEntry?.state === "locked";
   const blocks = orderedBlocks(project);
-  const resources = orderedResources(project.resources);
   // Fixed by the teacher's plantilla: the structure (name, description,
   // block, links, tool) is read-only; the work itself (estado, responsables,
   // checklist, fecha) is the group's.
   const fixed = activeModule?.locked ?? false;
-  const resource = activeModule?.resourceId
-    ? (project.resources.find((r) => r.id === activeModule.resourceId) ?? null)
-    : null;
 
   const handleDelete = () => {
     if (!activeModule) return;
@@ -262,18 +254,9 @@ export function TaskModal() {
                 </div>
               </div>
 
-              {/* The tool this task is done in: open it, or set it up. */}
-              {resource && (
-                <div className="mx-auto mt-5 flex w-fit flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-card">
-                  <span className="inline-flex items-center gap-2 text-sm text-ink-2">
-                    <DocTypeBadge
-                      docType={RESOURCE_KIND_META[resource.kind].docType}
-                    />
-                    Se hace en <b className="font-semibold text-ink">{resource.name || "Sin nombre"}</b>
-                  </span>
-                  <ResourceButton resource={resource} size="sm" />
-                </div>
-              )}
+              {/* The tool this task is done in: pick it in one click (a
+                  new task asks right here), then open it or set it up. */}
+              <TaskToolBar module={activeModule} />
 
               {/* In a template everything is pendiente by definition — the
                   "waiting on…" banner only means something once a group works. */}
@@ -333,42 +316,6 @@ export function TaskModal() {
                         </button>
                       ))}
                     </div>
-                  </Field>
-
-                  <Field label="Herramienta">
-                    <div className="flex flex-wrap gap-1.5">
-                      {[null, ...resources].map((r) => {
-                        const active = (activeModule.resourceId ?? null) === (r?.id ?? null);
-                        if (fixed && !active) return null;
-                        return (
-                          <button
-                            key={r?.id ?? "none"}
-                            type="button"
-                            disabled={fixed}
-                            onClick={() =>
-                              setModuleResource(activeModule.id, r?.id ?? null)
-                            }
-                            className={cn(
-                              pickerChip(active),
-                              "inline-flex items-center gap-1.5 disabled:cursor-default",
-                            )}
-                          >
-                            {r && (
-                              <span className="font-mono text-[10px] opacity-80">
-                                {DOC_TYPE_META[RESOURCE_KIND_META[r.kind].docType].badge}
-                              </span>
-                            )}
-                            {r ? r.name || "Sin nombre" : "Ninguna"}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {resources.length === 0 && !fixed && (
-                      <span className="mt-1 block text-xs text-muted-2">
-                        Añade un Word, PowerPoint o repositorio en
-                        «Herramientas».
-                      </span>
-                    )}
                   </Field>
 
                   <Field label="Importancia">

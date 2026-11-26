@@ -39,8 +39,12 @@ export function ResourcesPanel({
           key={kind}
           type="button"
           onClick={() => addResource({ kind })}
-          className="inline-flex h-7 items-center gap-1 rounded-lg border border-dashed border-line-strong px-2 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-accent"
+          className="group/add inline-flex h-8 items-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-surface/60 pl-1 pr-2.5 text-xs font-medium text-muted transition-all hover:-translate-y-px hover:border-accent hover:text-accent hover:shadow-card"
         >
+          <DocTypeBadge
+            docType={RESOURCE_KIND_META[kind].docType}
+            className="opacity-70 grayscale transition-all group-hover/add:opacity-100 group-hover/add:grayscale-0"
+          />
           <Plus className="h-3 w-3" />
           {RESOURCE_KIND_META[kind].app}
         </button>
@@ -55,9 +59,12 @@ export function ResourcesPanel({
         {resources.map((resource) => (
           <span
             key={resource.id}
-            className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface py-0.5 pl-1.5 pr-1"
+            className="animate-pop-in inline-flex h-8 items-center gap-1 rounded-xl border border-line bg-surface pl-1 pr-1 shadow-card"
           >
-            <DocTypeBadge docType={RESOURCE_KIND_META[resource.kind].docType} />
+            <DocTypeBadge
+              docType={RESOURCE_KIND_META[resource.kind].docType}
+              scale={1.2}
+            />
             <InlineText
               value={resource.name}
               onCommit={(name) => updateResource(resource.id, { name })}

@@ -28,7 +28,7 @@ import {
   type TeamMember,
 } from "@/lib/data/types";
 import { formatShort } from "@/lib/utils/dates";
-import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { ToolTab } from "@/components/ui/DocTypeBadge";
 import { InlineAddTask } from "@/components/ui/InlineAddTask";
 import { colorForKey } from "@/lib/utils/colors";
 import { cn } from "@/lib/utils/cn";
@@ -1669,7 +1669,18 @@ function CorkNode({
         />
       )}
       <span className="flex items-center" style={{ gap: 6 * scale }}>
-        <DocTypeBadge docType={mod.docType} scale={scale} />
+        <ToolTab
+          docType={mod.docType}
+          scale={scale}
+          // With the external-deps row below, the tab stops at the title row.
+          inset={{
+            top: 8 * scale,
+            left: 10 * scale,
+            bottom: externalDeps.length > 0 ? 0 : 8 * scale,
+          }}
+          radius={5}
+          clearPort
+        />
         <span
           className={cn(
             "min-w-0 flex-1 font-medium leading-snug",
@@ -1803,7 +1814,13 @@ export function CorkNodeStatic({
       )}
     >
       <span className="flex items-center" style={{ gap: 6 * scale }}>
-        <DocTypeBadge docType={module.docType} scale={scale} />
+        <ToolTab
+          docType={module.docType}
+          scale={scale}
+          inset={{ top: 8 * scale, left: 10 * scale, bottom: 8 * scale }}
+          radius={5}
+          clearPort
+        />
         <span
           className={cn(
             "min-w-0 flex-1 font-medium leading-snug",

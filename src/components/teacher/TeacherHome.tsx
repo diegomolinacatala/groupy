@@ -7,23 +7,21 @@ import {
   Check,
   FileText,
   Inbox,
-  LayoutTemplate,
   Link2,
   LogOut,
-  Plus,
+  Sparkles,
   Trash2,
 } from "lucide-react";
+import { NewTemplateSheet } from "./NewTemplateSheet";
+import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { DOC_TYPE_META, type TaskDocType } from "@/lib/data/types";
 import type { SpawnedGroup, TeacherTemplate } from "@/lib/data/cloud/schemas";
-import {
-  createTeacherTemplate,
-  deleteTeacherTemplate,
-} from "@/lib/data/cloud/template-actions";
+import { deleteTeacherTemplate } from "@/lib/data/cloud/template-actions";
 import { signOutTeacher } from "@/lib/auth/teacher-actions";
 import { IconButton } from "@/components/ui/IconButton";
 import { colorForKey, initialsFromName } from "@/lib/utils/colors";
 import { formatShort } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
-import { callCloud } from "@/lib/data/cloud/call";
 import { formatDeliveredAt } from "@/components/report/print";
 
 // The teacher's home: their templates, each with its CLASS code and the
@@ -51,21 +49,9 @@ export function TeacherHome({
   email: string;
 }) {
   const router = useRouter();
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleCreate = async () => {
-    if (creating) return;
-    setCreating(true);
-    setError(null);
-    const result = await callCloud(() => createTeacherTemplate());
-    if (!result.ok) {
-      setError(result.error);
-      setCreating(false);
-      return;
-    }
-    router.push(`/profesor/plantilla/${result.templateId}`);
-  };
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const groupCount = templates.reduce((n, t) => n + t.groups.length, 0);
+  const entregaCount = Object.values(entregas).reduce((n, c) => n + c, 0);
 
   const handleSignOut = async () => {
     await signOutTeacher();
@@ -74,59 +60,65 @@ export function TeacherHome({
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <header className="flex items-center justify-between border-b border-line px-6 py-4 md:px-10">
-        <Link href="/" className="type-display text-xl text-ink">
-          Groupy
-        </Link>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-muted sm:inline">{email}</span>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-          >
-            <LogOut className="h-4 w-4" />
-            Salir
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-3xl px-6 pb-24 pt-10 md:pt-14">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="type-overline mb-2">Profesor</p>
-            <h1 className="type-display text-4xl leading-[1.05] text-ink">
-              Tus plantillas
-            </h1>
+      <div className="hero-mesh">
+        <header className="flex items-center justify-between px-6 py-4 md:px-10">
+          <Link href="/" className="type-display text-xl text-ink">
+            Groupy
+          </Link>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-muted sm:inline">{email}</span>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-surface/70 hover:text-ink"
+            >
+              <LogOut className="h-4 w-4" />
+              Salir
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleCreate()}
-            disabled={creating}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-medium text-canvas transition-colors hover:bg-ink-hover disabled:pointer-events-none disabled:opacity-40"
-          >
-            {creating ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-canvas/40 border-t-canvas" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Nueva plantilla
-          </button>
-        </div>
+        </header>
 
-        {error && (
-          <p className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        )}
+        <section className="mx-auto w-full max-w-3xl px-6 pb-10 pt-8 md:pt-12">
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div className="animate-rise">
+              <p className="type-overline mb-2">Profesor</p>
+              <h1 className="type-display text-4xl leading-[1.05] text-ink md:text-5xl">
+                Tus <span className="text-gradient">plantillas</span>
+              </h1>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
+                Diseña el trabajo una vez; cada grupo entra con el código de
+                clase y te va entregando bloque a bloque.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="btn-gradient animate-rise-delayed inline-flex h-12 items-center gap-2 rounded-2xl px-6 text-sm font-semibold text-white shadow-raised active:scale-[0.98]"
+            >
+              <Sparkles className="h-4 w-4" />
+              Nueva plantilla
+            </button>
+          </div>
 
+          {templates.length > 0 && (
+            <div className="animate-rise-delayed mt-7 flex flex-wrap gap-2">
+              <StatPill value={templates.length} label={templates.length === 1 ? "plantilla" : "plantillas"} />
+              <StatPill value={groupCount} label={groupCount === 1 ? "grupo" : "grupos"} />
+              <StatPill value={entregaCount} label={entregaCount === 1 ? "entrega" : "entregas"} />
+            </div>
+          )}
+        </section>
+      </div>
+
+      <main className="mx-auto w-full max-w-3xl px-6 pb-24">
         {templates.length === 0 ? (
-          <EmptyState onCreate={() => void handleCreate()} creating={creating} />
+          <EmptyState onCreate={() => setSheetOpen(true)} />
         ) : (
-          <ul className="mt-8 flex flex-col gap-4">
-            {templates.map((template) => (
+          <ul className="flex flex-col gap-4">
+            {templates.map((template, index) => (
               <TemplateCard
                 key={template.id}
+                index={index}
                 template={template}
                 deliveries={deliveries}
                 entregas={entregas}
@@ -142,39 +134,56 @@ export function TeacherHome({
           cuando lo da por terminado, y aparecerá aquí.
         </p>
       </main>
+
+      <NewTemplateSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </div>
   );
 }
 
-function EmptyState({
-  onCreate,
-  creating,
-}: {
-  onCreate: () => void;
-  creating: boolean;
-}) {
+function StatPill({ value, label }: { value: number; label: string }) {
   return (
-    <div className="mt-8 flex flex-col items-start gap-4 rounded-2xl border border-dashed border-line-strong bg-surface p-8">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-accent-soft">
-        <LayoutTemplate className="h-6 w-6 text-accent" />
+    <span className="inline-flex items-baseline gap-1.5 rounded-full border border-line/80 bg-surface/70 px-3 py-1 text-xs text-muted shadow-card backdrop-blur">
+      <b className="text-sm font-semibold tabular-nums text-ink">{value}</b>
+      {label}
+    </span>
+  );
+}
+
+function EmptyState({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="animate-rise relative flex flex-col items-start gap-5 overflow-hidden rounded-3xl border border-line bg-surface p-8 shadow-card">
+      {/* The three tools, floating — what a plantilla is made of. */}
+      <span aria-hidden className="pointer-events-none absolute right-6 top-6 hidden gap-3 sm:flex">
+        {(["doc", "slides", "code"] as const).map((docType, i) => (
+          <span
+            key={docType}
+            className="animate-float"
+            style={{
+              animationDelay: `${i * 0.6}s`,
+              ["--float-rot" as string]: `${(i - 1) * 8}deg`,
+            }}
+          >
+            <DocTypeBadge docType={docType} scale={2.2} />
+          </span>
+        ))}
       </span>
       <div>
         <h2 className="type-display text-2xl text-ink">
           Crea tu primera plantilla
         </h2>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
-          Define las tareas y las fechas del trabajo una sola vez. Con el
-          código de clase, cada grupo entra, pone sus nombres y se reparte las
-          tareas — sin cuentas ni correos.
+          Elige un punto de partida (memoria, software, proyecto completo) y en
+          un minuto tienes bloques, entregas y tareas con su Word, su
+          PowerPoint o su repositorio. Los grupos entran con el código de
+          clase, sin cuentas.
         </p>
       </div>
       <button
         type="button"
         onClick={onCreate}
-        disabled={creating}
-        className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-sm font-medium text-canvas transition-colors hover:bg-ink-hover disabled:pointer-events-none disabled:opacity-40"
+        className="btn-gradient inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white shadow-raised active:scale-[0.98]"
       >
-        <Plus className="h-4 w-4" />
+        <Sparkles className="h-4 w-4" />
         Nueva plantilla
       </button>
     </div>
@@ -182,11 +191,13 @@ function EmptyState({
 }
 
 function TemplateCard({
+  index,
   template,
   deliveries,
   entregas,
   onDeleted,
 }: {
+  index: number;
   template: TeacherTemplate;
   deliveries: Deliveries;
   entregas: EntregaCounts;
@@ -214,11 +225,20 @@ function TemplateCard({
 
   return (
     <li
+      style={{ animationDelay: `${80 + index * 70}ms` }}
       className={cn(
-        "rounded-2xl border border-line bg-surface p-5 shadow-card transition-opacity",
+        "group/card animate-rise relative overflow-hidden rounded-2xl border border-line bg-surface p-5 pl-6 shadow-card transition-[opacity,box-shadow] hover:shadow-raised",
         deleting && "opacity-50",
       )}
     >
+      {/* A gradient edge per template (stable by id) + its sheen on hover. */}
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-1.5 overflow-hidden"
+        style={{ backgroundImage: cardGradient(template.id) }}
+      >
+        <span className="preset-sheen absolute inset-0" />
+      </span>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <Link
@@ -227,7 +247,21 @@ function TemplateCard({
           >
             {template.title || "Sin título"}
           </Link>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+            {template.tools.length > 0 && (
+              <span className="mr-1 inline-flex items-center gap-1">
+                {template.tools.map((tool, i) =>
+                  tool in DOC_TYPE_META ? (
+                    <DocTypeBadge
+                      key={i}
+                      docType={tool as TaskDocType}
+                      scale={1.05}
+                      className="transition-transform duration-300 ease-[var(--ease-spring)] group-hover/card:-translate-y-0.5"
+                    />
+                  ) : null,
+                )}
+              </span>
+            )}
             {template.task_count}{" "}
             {template.task_count === 1 ? "tarea" : "tareas"}
             {" · "}
@@ -339,6 +373,20 @@ function GroupRow({
       <CopyLinkChip code={group.join_code} label="Enlace del grupo" compact />
     </li>
   );
+}
+
+const CARD_GRADIENTS = [
+  "linear-gradient(180deg, #4f46e5, #db2777)",
+  "linear-gradient(180deg, #2a6fdb, #16884a)",
+  "linear-gradient(180deg, #e0532a, #9333ea)",
+  "linear-gradient(180deg, #0ea5e9, #4f46e5)",
+  "linear-gradient(180deg, #f59e0b, #db2777)",
+];
+
+function cardGradient(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return CARD_GRADIENTS[Math.abs(h) % CARD_GRADIENTS.length];
 }
 
 /** Copies the join link for a code; shows the code as the label. */

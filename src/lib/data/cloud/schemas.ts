@@ -247,6 +247,9 @@ export const templatePreviewSchema = z.object({
     start_date: isoDate.nullable(),
     due_date: isoDate.nullable(),
     task_count: z.number().int().min(0),
+    // doc_type of each resource row ('doc' | 'slides' | 'code'); older
+    // servers don't send it.
+    tools: z.array(z.string()).default([]),
   }),
   is_owner: z.boolean(),
   groups: z.array(spawnedGroupSchema),
@@ -269,6 +272,7 @@ export const teacherTemplateSchema = z.object({
   due_date: isoDate.nullable(),
   created_at: z.iso.datetime({ offset: true }),
   task_count: z.number().int().min(0),
+  tools: z.array(z.string()).default([]),
   groups: z.array(spawnedGroupSchema),
 });
 export type TeacherTemplate = z.infer<typeof teacherTemplateSchema>;

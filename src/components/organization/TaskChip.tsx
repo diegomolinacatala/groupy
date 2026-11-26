@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { ToolTab } from "@/components/ui/DocTypeBadge";
 import { useProject } from "@/lib/data/ProjectProvider";
 import {
   clampImportance,
@@ -52,13 +52,18 @@ function ChipInner({
   return (
     <span
       className={cn(
-        "flex items-center rounded-lg border text-left leading-snug transition-shadow",
+        "group/chip flex items-center overflow-hidden rounded-lg border text-left leading-snug transition-shadow",
         !color && "border-line bg-surface",
         dragging ? "shadow-pop" : "shadow-card",
       )}
       style={style}
     >
-      <DocTypeBadge docType={module.docType} scale={scale} />
+      <ToolTab
+        docType={module.docType}
+        scale={scale}
+        inset={{ top: 6 * scale, left: 11 * scale, bottom: 6 * scale }}
+        radius={7}
+      />
       <span
         className={cn(
           "min-w-0 font-medium break-words",

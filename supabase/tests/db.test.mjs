@@ -298,6 +298,14 @@ await (async () => {
   r = await as('T', 'select count(*)::int n from tasks where group_id=$1', [g2.group_id]);
   ok('teacher still cannot read live tasks of a resource group', r.rows?.[0].n === 0);
 
+  // 14. Overview/preview count tasks only and list the template's tools.
+  r = await as('T', 'select public.get_teacher_overview() as r');
+  const ov2 = r.rows?.[0]?.r?.find((t) => t.join_code === tpl2.join_code);
+  ok('overview task_count excludes resources', ov2?.task_count === 1, JSON.stringify(ov2).slice(0, 200));
+  ok('overview lists template tools', JSON.stringify(ov2?.tools) === JSON.stringify(['doc', 'code']), JSON.stringify(ov2?.tools));
+  r = await as('S3', 'select public.get_project_by_code($1) as r', [tpl2.join_code]);
+  ok('class-code preview lists tools', JSON.stringify(r.rows?.[0]?.r?.template?.tools) === JSON.stringify(['doc', 'code']) && r.rows[0].r.template.task_count === 1, JSON.stringify(r).slice(0, 300));
+
   // 12. Existing behaviour still intact.
   r = await as('T', 'select public.get_teacher_overview() as r');
   ok('teacher overview still works', Array.isArray(r.rows?.[0]?.r) && r.rows[0].r.some((t) => t.groups.length === 1), JSON.stringify(r).slice(0, 200));

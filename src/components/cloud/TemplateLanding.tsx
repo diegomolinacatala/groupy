@@ -19,6 +19,8 @@ import {
 } from "@/lib/utils/colors";
 import { formatShort } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
+import { DocTypeBadge } from "@/components/ui/DocTypeBadge";
+import { DOC_TYPE_META, type TaskDocType } from "@/lib/data/types";
 import { callCloud } from "@/lib/data/cloud/call";
 
 // What a CLASS code opens: the assignment the teacher prepared, the groups
@@ -135,6 +137,16 @@ export function TemplateLanding({ preview }: { preview: TemplatePreview }) {
               {template.task_count}{" "}
               {template.task_count === 1 ? "tarea" : "tareas"} preparadas
             </span>
+            {template.tools.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                Se trabaja en
+                {template.tools.map((tool, i) =>
+                  tool in DOC_TYPE_META ? (
+                    <DocTypeBadge key={i} docType={tool as TaskDocType} scale={1.1} />
+                  ) : null,
+                )}
+              </span>
+            )}
           </div>
 
           {preview.is_owner && (

@@ -21,7 +21,12 @@ import { useLiveHot } from "@/lib/data/cloud/live";
 import { colorForKey } from "@/lib/utils/colors";
 import { useDashboardUi } from "@/lib/ui/dashboard-ui";
 import { buildProjectFlow, orderedBlocks, type BlockFlow } from "@/lib/data/flow";
-import { BLOCK_MODE_META, type ProjectModule, type TeamMember } from "@/lib/data/types";
+import {
+  BLOCK_MODE_META,
+  type ProjectModule,
+  type ResourceKind,
+  type TeamMember,
+} from "@/lib/data/types";
 import { InlineText } from "@/components/ui/InlineText";
 import { InlineAddTask } from "@/components/ui/InlineAddTask";
 import { Segmented } from "@/components/ui/Segmented";
@@ -124,9 +129,9 @@ export function MapView() {
     setSelectedBlockId(addBlock());
   };
 
-  const handleAddTask = (title: string) => {
+  const handleAddTask = (title: string, tool: ResourceKind | null = null) => {
     if (!activeFlow) return;
-    addModule({ title, blockId: activeFlow.block.id });
+    addModule({ title, blockId: activeFlow.block.id, tool });
   };
 
   // Double-click on empty board space: create the task pinned where you clicked.
@@ -520,7 +525,7 @@ function BlockBar({
   onRename: (name: string) => void;
   onToggleMode: () => void;
   onDelete: () => void;
-  onAddTask: (title: string) => void;
+  onAddTask: (title: string, tool: ResourceKind | null) => void;
   onAutoLayout: () => void;
 }) {
   const { block, state, modules, doneCount } = blockFlow;
@@ -599,6 +604,7 @@ function BlockBar({
         )}
         <InlineAddTask
           onAdd={onAddTask}
+          withTools
           label="Tarea"
           triggerClassName="inline-flex items-center gap-1 rounded-lg border border-dashed border-line-strong px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-accent"
           inputClassName="w-40 rounded-lg border border-accent bg-surface px-2.5 py-1 text-xs font-medium text-ink outline-none ring-2 ring-accent/25 placeholder:text-muted-2"

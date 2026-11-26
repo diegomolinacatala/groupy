@@ -102,6 +102,30 @@ link to a real shared tool.
   dialog + link validation, task bar, entrega box). **NOT verified against the
   hosted DB** (paused): template editor, real upload, submit, teacher page.
 
+### Tool logos + quick plantillas — 2026-11-27
+
+- **Tool marks**: `DocTypeBadge` now draws app-like marks (Word blue W, PowerPoint
+  orange P, GitHub cat, Excel, PDF, image) as gradient tiles — not official
+  artwork. `ToolTab` = the same mark as a full-height tab glued to the left wall
+  of map nodes and Organización chips (pass the card padding as `inset`;
+  `clearPort` on map nodes keeps the glyph clear of the "depende de" port).
+- **Tool on creation**: the task popup asks "¿Con qué se hace?" (tiles for the
+  project's tools + "nuevo" kinds) right under the card (`TaskToolBar`); the
+  map's "+ Tarea" has W/PPT/GitHub toggles (`InlineAddTask withTools`).
+  `addModule({ tool })` / `setModuleTool` reuse the first resource of that kind
+  or declare it.
+- **Nueva plantilla = one sheet** (`NewTemplateSheet`): name, dates (4/8 semanas,
+  cuatrimestre chips) and a preset (`src/lib/data/presets.ts`: memoria,
+  software, completo, en blanco). `createTeacherTemplate(input)` builds the
+  skeleton SERVER-side from the preset key (tools, dated blocks with entregas,
+  tool-linked chained tasks) and lands on the editor with `?nueva=1` (welcome
+  banner + confetti + copy-link). Teacher home/editor got the gradient revamp
+  (`.btn-gradient`, `.hero-mesh`, `.text-gradient`, sheens in globals.css).
+- Migration `20261127100000_overview_tools.sql`: `task_count` counts
+  `type='task'` only (resources were counted) and both overview + class-code
+  preview return `tools` (template resource doc_types). Client tolerates its
+  absence. DB tests 80/80.
+
 ### Pilot hardening — 2026-10-06
 
 Ops runbook: `docs/PUESTA-EN-MARCHA.md`; teacher-facing guide: `docs/GUIA-PROFESOR.md`.

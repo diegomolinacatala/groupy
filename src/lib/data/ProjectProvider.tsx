@@ -63,6 +63,11 @@ export interface NewModuleInput {
   /** Pre-assign to a member (the per-column "+" in Organización). */
   assigneeId?: string | null;
   docType?: TaskDocType | null;
+  /**
+   * The tool the task is done in, by KIND: reuses the project's first
+   * resource of that kind, or declares a new one. Overrides `docType`.
+   */
+  tool?: ResourceKind | null;
   /** Pin the new task at a board position (fractions 0–1), e.g. dbl-click. */
   mapX?: number | null;
   mapY?: number | null;
@@ -156,6 +161,11 @@ interface ProjectApi {
   deleteResource: (id: string) => void;
   /** Links a task to a resource (null unlinks). */
   setModuleResource: (moduleId: string, resourceId: string | null) => void;
+  /**
+   * Links a task to a tool by KIND (reusing the first resource of that kind
+   * or declaring it). The one-click path of the task popup's tool picker.
+   */
+  setModuleTool: (moduleId: string, kind: ResourceKind) => void;
   /** Toggles a resource in a block's entrega box. */
   toggleDeliverable: (blockId: string, resourceId: string) => void;
   addChecklistItem: (moduleId: string, text: string) => void;
@@ -357,6 +367,25 @@ export function ProjectProvider({
   // The React Compiler memoizes this; no manual useMemo/useCallback needed.
   const findModule = (id: string) => project.modules.find((m) => m.id === id);
 
+  /** First resource of a kind, or a freshly declared one (dispatched). */
+  const resolveTool = (kind: ResourceKind): ProjectResource => {
+    const existing = [...project.resources]
+      .sort((a, b) => a.order - b.order)
+      .find((r) => r.kind === kind);
+    if (existing) return existing;
+    const resource: ProjectResource = {
+      id: crypto.randomUUID(),
+      name: RESOURCE_KIND_META[kind].defaultName,
+      kind,
+      url: null,
+      order: project.resources.length,
+      locked: false,
+    };
+    dispatch({ type: "ADD_RESOURCE", resource });
+    mirror?.upsertResource(resource);
+    return resource;
+  };
+
   // Single funnel for module edits: the mirror needs the merged module (a row
   // upsert), not the raw patch, and this is where both are known.
   const applyModulePatch = (id: string, patch: Partial<ProjectModule>) => {
@@ -373,6 +402,7 @@ export function ProjectProvider({
 
     addModule: (input = {}) => {
       const firstBlock = orderedBlocks(project)[0];
+      const tool = input.tool ? resolveTool(input.tool) : null;
       const newModule: ProjectModule = {
         id: crypto.randomUUID(),
         title: input.title ?? "",
@@ -384,8 +414,10 @@ export function ProjectProvider({
         dependsOn: [],
         blockId: input.blockId ?? firstBlock?.id ?? null,
         importance: IMPORTANCE_DEFAULT,
-        docType: input.docType ?? null,
-        resourceId: null,
+        docType: tool
+          ? RESOURCE_KIND_META[tool.kind].docType
+          : (input.docType ?? null),
+        resourceId: tool?.id ?? null,
         locked: false,
         mapX: input.mapX ?? null,
         mapY: input.mapY ?? null,
@@ -573,6 +605,15 @@ export function ProjectProvider({
       applyModulePatch(moduleId, {
         resourceId,
         docType: resource ? RESOURCE_KIND_META[resource.kind].docType : null,
+      });
+    },
+
+    setModuleTool: (moduleId, kind) => {
+      if (findModule(moduleId)?.locked) return;
+      const resource = resolveTool(kind);
+      applyModulePatch(moduleId, {
+        resourceId: resource.id,
+        docType: RESOURCE_KIND_META[kind].docType,
       });
     },
 

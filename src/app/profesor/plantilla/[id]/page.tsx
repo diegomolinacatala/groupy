@@ -13,10 +13,13 @@ import { TemplateEditor } from "@/components/teacher/TemplateEditor";
 
 export default async function TemplateEditorPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ nueva?: string }>;
 }) {
   const { id } = await params;
+  const { nueva } = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
 
   const teacher = await getTeacherUser();
@@ -43,7 +46,8 @@ export default async function TemplateEditorPage({
   return (
     <TemplateProvider project={result.project} ctx={result.ctx}>
       <DashboardUiProvider scope={`t:${result.ctx.projectId}`}>
-        <TemplateEditor />
+        {/* ?nueva=1 = just created from the sheet: show the welcome. */}
+        <TemplateEditor fresh={nueva === "1"} />
       </DashboardUiProvider>
     </TemplateProvider>
   );
